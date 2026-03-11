@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Poppy Playtime Mobile</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #000; color: #0f0; font-family: sans-serif; }
+        canvas { display: block; touch-action: none; background: #0a0a0a; }
+        #ui { position: absolute; width: 100%; text-align: center; top: 20px; pointer-events: none; font-weight: bold; font-size: 18px; z-index: 10; }
+    </style>
+</head>
+<body>
+
+    <div id="ui">MISSÃO: PEGUE A BATERIA AZUL</div>
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const ui = document.getElementById('ui');
+
+        // Garante que o canvas pegue a tela toda
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        const player = { x: 50, y: 200, size: 30, speed: 5, handX: 0, handY: 0, isExtending: false, velX: 0, velY: 0, hasBattery: false };
+        const battery = { x: canvas.width - 70, y: 100, size: 30, collected: false };
+        const door = { x: canvas.width - 30, y: canvas.height / 2 - 50, w: 25, h: 100, open: false };
+        const slot = { x: 20, y: 100, size: 50 };
+        const huggy = { x: canvas.width / 2, y: canvas.height - 100, size: 45, speed: 1.2 };
+
+        let joystick = { active: false, startX: 0, startY: 0 };
+
+        function loop() {
+            // Limpar fundo
+            ctx.fillStyle = '#111';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 1. MOVIMENTAÇÃO
+            player.x += player.velX;
+            player.y += player.velY;
+
+            // IA DO HUGGY (Perseguição)
+            let dxH = player.x - huggy.x;
+            let dyH = player.y - huggy.y;
+            let distH = Math.sqrt(dxH*dxH + dyH*dyH);
+            huggy.x += (dxH/distH) * huggy.speed;
+            huggy.y += (dyH/distH) * huggy.speed;
+
+            // 2. DESENHAR OBJETOS
+            // Slot de energia
+            ctx.strokeStyle = door.open ? '#0f0' : '#444';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(slot.x, slot.y, slot.size, slot.size);
+
+            // Bateria
+            if (!battery.collected) {
+                ctx.fillStyle = '#00f';
+                ctx.fillRect(battery.x, battery.y, battery.size, battery.size);
+                // Brilho da bateria
+                ctx.shadowBlur = 15; ctx.shadowColor = "#00f";
+            }
+
+            // Porta
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = door.open ? '#1a1a1a' : '#600';
+            ctx.fillRect(door.x, door.y, door.w, door.h);
+
+            // Huggy Wuggy (Corpo Azul, Rosto Vermelho)
+            ctx.fillStyle = '#0022aa';
+            ctx.fillRect(huggy.x, huggy.y, huggy.size, huggy.size);
+            ctx.fillStyle = 'red';
+            ctx.fillRect(huggy.x + 10, huggy.y + 10, 8, 8);
+            ctx.fillRect(huggy.x + 25, huggy.y + 10, 8, 8);
+
+            // GrabPack
+            if (player.isExtending) {
+                ctx.strokeStyle = '#0af';
+                ctx.lineWidth = 6;
+                ctx.beginPath();
+                ctx.moveTo(player.x + 15, player.y + 15);
+                ctx.lineTo(player.handX, player.handY);
+                ctx.stroke();
+
+                // Lógica de pegar bateria
+                if (!battery.collected && player.handX > battery.x && player.handX < battery.x + battery.size && player.handY > battery.y && player.handY < battery.y + battery.size) {
+                    battery.collected = true;
+                    player.hasBattery = true;
+                    ui.innerText = "BATERIA COLETADA! VÁ ATÉ O SLOT!";
+                    ui.style.color = "#0af";
+                }
+            }
+
+            // Ativar Slot
+            if (player.hasBattery && player.x < 100 && player.y < 200) {
+                player.hasBattery = false;
+                door.open = true;
+                ui.innerText = "PORTA ABERTA! CORRA!";
+                ui.style.color = "#0f0";
+            }
+
+            // Game Over
+            if (distH < 35) {
+                alert("O HUGGY TE PEGOU!");
+                location.reload();
+            }
+
+            // Vitória
+            if (door.open && player.x > door.x - 20) {
+                alert("VOCÊ ESCAPOU!");
+                location.reload();
+            }
+
+            // Jogador
+            ctx.fillStyle = player.hasBattery ? '#00f' : '#ff0';
+            ctx.fillRect(player.x, player.y, player.size, player.size);
+
+            requestAnimationFrame(loop);
+        }
+
+        // CONTROLES TOUCH
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            for (let t of e.touches) {
+                if (t.clientX < canvas.width / 2) {
+                    joystick.active = true;
+                    joystick.startX = t.clientX; joystick.startY = t.clientY;
+                } else {
+                    player.handX = t.clientX; player.handY = t.clientY;
+                    player.isExtending = true;
+                }
+            }
+        }, {passive: false});
+
+        canvas.addEventListener('touchmove', (e) => {
+            for (let t of e.touches) {
+                if (t.clientX < canvas.width / 2 && joystick.active) {
+                    let dx = t.clientX - joystick.startX;
+                    let dy = t.clientY - joystick.startY;
+                    let angle = Math.atan2(dy, dx);
+                    player.velX = Math.cos(angle) * player.speed;
+                    player.velY = Math.sin(angle) * player.speed;
+                } else {
+                    player.handX = t.clientX; player.handY = t.clientY;
+                }
+            }
+        });
+
+        canvas.addEventListener('touchend', () => {
+            player.velX = 0; player.velY = 0;
+            joystick.active = false;
+            player.isExtending = false;
+        });
+
+        loop();
+    </script>
+</body>
+</html>
